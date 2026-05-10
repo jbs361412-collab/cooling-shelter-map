@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>내 주변 무더위 쉼터 찾기</title>
+    <style>
+        body { font-family: 'Apple SD Gothic Neo', sans-serif; line-height: 1.6; padding: 20px; max-width: 600px; margin: 0 auto; background-color: #f0f8ff; }
+        h1 { color: #0056b3; text-align: center; }
+        .card { background: white; padding: 15px; margin-bottom: 10px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .distance { color: #e44d26; font-weight: bold; }
+        button { width: 100%; padding: 15px; background: #007bff; color: white; border: none; border-radius: 5px; font-size: 1.1rem; cursor: pointer; }
+        #loading { text-align: center; display: none; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>☀️ 무더위 쉼터 찾기</h1>
+    <p style="text-align: center;">현재 위치에서 가장 가까운 쉼터를 찾습니다.</p>
+    
+    <button onclick="findShelter()">가까운 쉼터 찾기 (GPS)</button>
+    <div id="loading">데이터를 불러오는 중입니다...</div>
+    <div id="result"></div>
+
+    <script>
+        const API_KEY = 'YOUR_DECODING_KEY'; // 공공데이터 포털에서 받은 Decoding 인증키 입력
+
+        // Haversine 공식을 이용한 거리 계산 (단위: km)
+        function getDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        async function findShelter() {
+            const resultDiv = document.getElementById('result');
+            const loading = document.getElementById('loading');
+            resultDiv.innerHTML = '';
+            loading.style.display = 'block';
+
+            // 1. 브라우저 GPS 위치 가져오기
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                const myLat = position.coords.latitude;
+                const myLon = position.coords.longitude;
+
+                try {
+                    // 2. 공공데이터 API 호출 (CORS 우회를 위해 프록시 서버나 API 설정을 확인해야 할 수 있음)
+                    const url = `https://apis.data.go.kr/1741000/HeatWaveShelter2/getHeatWaveShelterList2?serviceKey=${API_KEY}&type=json&numOfRows=100&pageNo=1`;
+                    
+                    const response = await fetch(url);
+                    const data = await response.json();
+                    const shelters = data.HeatWaveShelter[1].row;
+
+                    // 3. 거리 계산 및 정렬
+                    let shelterList = shelters.map(s => {
+                        const dist = getDistance(myLat, myLon, parseFloat(s.la), parseFloat(s.lo));
+                        return { ...s, distance: dist };
+                    }).sort((a, b) => a.distance - b.distance);
+
+                    // 4. 상위 5개 출력
+                    loading.style.display = 'none';
+                    shelterList.slice(0, 5).forEach(s => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.innerHTML = `
+                            <strong>${s.restname}</strong><br>
+                            ${s.restaddr}<br>
+                            <span class="distance">약 ${s.distance.toFixed(2)}km 떨어짐</span>
+                        `;
